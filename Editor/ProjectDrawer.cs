@@ -74,8 +74,8 @@ namespace EditorColors
 
         static void DrawArea(Rect rect, Color c)
         {
-            // shortcut: 줄마다 자기 들여쓰기 위치에서 시작(계단 모양). 창 왼쪽 끝부터 칠하려면 두 칸 보기 여부를 알아야 함
-            AreaGradient.Draw(new Rect(rect.x - 2, rect.y, rect.xMax - rect.x + 2, rect.height), c);
+            // 트리·리스트 둘 다 자기 스크롤뷰 안에서 그려서 x=0이 그 칸의 왼쪽 끝: 들여쓰기 무시하고 거기서 시작
+            AreaGradient.Draw(new Rect(0, rect.y, rect.xMax, rect.height), c);
         }
 
         // 기본 폴더 아이콘이 회색이라 곱하면 어두워짐: 조금 밝게 올려서 곱한다

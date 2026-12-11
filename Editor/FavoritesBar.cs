@@ -9,14 +9,15 @@ using UnityEngine.UIElements;
 namespace EditorColors
 {
     /// <summary>
-    /// ⑩ 즐겨찾기 바. Project 창 맨 위(툴바 바로 아래)에 즐겨찾기 폴더 버튼을 붙인다 (개인 설정).
-    /// Project 창은 IMGUI라 영역을 밀어낼 수 없어 rootVisualElement 위에 겹쳐 그린다 → 목록 첫 줄을 가린다.
+    /// ⑩ 즐겨찾기 바. Project 창 맨 아래(경로 표시줄 바로 위)에 즐겨찾기 폴더 버튼을 붙인다 (개인 설정).
+    /// Project 창은 IMGUI라 영역을 밀어낼 수 없어 rootVisualElement 위에 겹쳐 그린다 → 보통 비어 있는 목록 맨 아래에 겹친다.
     /// </summary>
     [InitializeOnLoad]
     static class FavoritesBar
     {
         const string BarName = "editorcolors-favorites";
         static readonly Type BrowserType = typeof(Editor).Assembly.GetType("UnityEditor.ProjectBrowser");
+        static readonly FieldInfo BottomBarRect = BrowserType?.GetField("m_BottomBarRect", BindingFlags.Instance | BindingFlags.NonPublic);
         static double nextScan;
 
         static FavoritesBar()
@@ -51,25 +52,65 @@ namespace EditorColors
             bar.style.position = Position.Absolute;
             bar.style.left = 0;
             bar.style.right = 0;
-            bar.style.top = 21; // Project 창 툴바(+ · 검색) 바로 아래
+            bar.style.bottom = 0;
             bar.style.height = 21;
+            bar.style.overflow = Overflow.Hidden;
+            bar.schedule.Execute(() => FollowPathBar(w, bar)).Every(100); // 경로 표시줄은 선택에 따라 생기고 사라진다
 
             foreach (var guid in favs)
             {
                 var path = AssetDatabase.GUIDToAssetPath(guid);
                 if (string.IsNullOrEmpty(path)) continue;
                 var b = new ToolbarButton(() => Go(w, path)) { text = "★ " + Path.GetFileName(path), tooltip = path + "\n우클릭: 즐겨찾기 해제" };
-                b.style.flexShrink = 1;
-                b.style.overflow = Overflow.Hidden;
-                b.style.textOverflow = TextOverflow.Ellipsis;
+                b.style.flexShrink = 0; // 글자를 줄이지 않고 통째로 숨긴다 (FitButtons)
                 b.RegisterCallback<ContextClickEvent>(_ => PersonalPrefs.SetFavorite(guid, false));
                 bar.Add(b);
             }
+
+            // 다 안 들어가면 오른쪽 끝에 ⋯ : 누르면 전체 즐겨찾기 목록
+            var more = new ToolbarButton { text = "⋯", tooltip = "전체 즐겨찾기" };
+            more.clicked += () => FavoritesPopup.Show(w, more.worldBound);
+            more.style.position = Position.Absolute;
+            more.style.right = 0;
+            more.style.top = 0; // absolute라 줄 높이로 안 늘어난다: 위아래를 붙여 다른 버튼과 같은 높이로
+            more.style.bottom = 0;
+            more.style.width = MoreWidth;
+            more.visible = false;
+            bar.Add(more);
+
+            bar.RegisterCallback<GeometryChangedEvent>(_ => FitButtons(bar, more));
             w.rootVisualElement.Add(bar);
         }
 
+        const float MoreWidth = 24;
+
+        /// <summary>창 너비에 맞춰 들어가는 버튼만 보이게. visible은 레이아웃을 안 바꿔서 버튼 위치·너비는 그대로 잴 수 있다.</summary>
+        static void FitButtons(VisualElement bar, VisualElement more)
+        {
+            float width = bar.layout.width;
+            var last = bar.childCount > 1 ? bar[bar.childCount - 2] : null;
+            bool overflow = last != null && last.layout.xMax > width;
+            float limit = overflow ? width - MoreWidth : width;
+            for (int i = 0; i < bar.childCount - 1; i++) bar[i].visible = bar[i].layout.xMax <= limit;
+            more.visible = overflow;
+        }
+
+
+        /// <summary>경로 표시줄(m_BottomBarRect)이 있으면 그 바로 위, 그 줄과 같은 칸 너비로. 없으면 창 맨 아래.</summary>
+        static void FollowPathBar(EditorWindow w, VisualElement bar)
+        {
+            if (BottomBarRect?.GetValue(w) is not Rect r || r.height <= 0)
+            {
+                bar.style.left = 0;
+                bar.style.bottom = 0;
+                return;
+            }
+            bar.style.left = r.x;
+            bar.style.bottom = w.rootVisualElement.layout.height - r.y;
+        }
+
         /// <summary>두 칸 보기: 그 폴더 내용 열기. 한 칸 보기: 폴더 선택 · 펼친 트리에서 보여 주기.</summary>
-        static void Go(EditorWindow browser, string path)
+        internal static void Go(EditorWindow browser, string path)
         {
             var obj = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(path);
             if (obj == null) return;

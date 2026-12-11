@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace EditorColors
 {
-    /// <summary>클릭한 자리 아래에 뜨는 작은 창. 바깥을 누르거나 오른쪽 위 ✕를 누르면 닫힌다.</summary>
+    /// <summary>클릭한 자리 아래에 뜨는 작은 창. 바깥을 누르거나 오른쪽 위 ✕ · ESC를 누르면 닫힌다.</summary>
     public abstract class DropWindow : EditorWindow
     {
         protected abstract string Title { get; }
@@ -15,6 +15,12 @@ namespace EditorColors
 
         void OnGUI()
         {
+            // Draw 전에 본다: 글자 입력 칸이 ESC를 먼저 먹어도 닫히게
+            if (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Escape)
+            {
+                Close();
+                GUIUtility.ExitGUI();
+            }
             using (new EditorGUILayout.HorizontalScope())
             {
                 GUILayout.Label(Title, EditorStyles.boldLabel);
@@ -357,6 +363,59 @@ namespace EditorColors
             if (path == EditorSceneManager.GetActiveScene().path) return;
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+        }
+    }
+
+    /// <summary>⑩ 즐겨찾기 바의 ⋯ : 전체 즐겨찾기. 클릭 = 이동, 우클릭 = 해제.</summary>
+    public class FavoritesPopup : DropWindow
+    {
+        EditorWindow browser;
+        Vector2 scroll;
+        static double closedAt;
+
+        // ScenePopup과 같은 이유: 열린 채 ⋯를 다시 누르면 닫혔다 바로 다시 열리는 것 막기
+        void OnDisable() => closedAt = EditorApplication.timeSinceStartup;
+
+        /// <param name="anchor">⋯ 버튼의 worldBound (browser 창 안 UI Toolkit 좌표)</param>
+        public static void Show(EditorWindow browser, Rect anchor)
+        {
+            if (EditorApplication.timeSinceStartup - closedAt < 0.2) return;
+            // UI Toolkit 콜백 안이라 GUIToScreenRect를 못 쓴다: 창 위치 + rootVisualElement 기준 좌표로 화면 좌표를 만든다
+            var root = browser.rootVisualElement.worldBound;
+            var screen = new Rect(browser.position.x + anchor.x - root.x, browser.position.y + anchor.y - root.y, anchor.width, anchor.height);
+            int n = PersonalPrefs.Favorites.Count;
+            var w = CreateInstance<FavoritesPopup>();
+            w.browser = browser;
+            w.ShowAsDropDown(screen, new Vector2(280, Mathf.Clamp(n * 20 + 46, 80, 360)));
+        }
+
+        protected override string Title => "즐겨찾기";
+
+        protected override void Draw()
+        {
+            scroll = EditorGUILayout.BeginScrollView(scroll);
+            foreach (var guid in PersonalPrefs.Favorites.ToList()) // 우클릭 해제가 목록을 바꾸므로 복사본으로 돈다
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                if (string.IsNullOrEmpty(path)) continue;
+                var content = new GUIContent("★ " + Path.GetFileName(path), path + "\n우클릭: 즐겨찾기 해제");
+                var r = GUILayoutUtility.GetRect(content, EditorStyles.miniButton);
+                var e = Event.current;
+                // GUI.Button은 오른쪽 버튼에도 눌려서(이동 + 닫힘) ContextClick까지 안 간다: 오른쪽 MouseDown을 먼저 가로챈다
+                if (e.type == EventType.MouseDown && e.button == 1 && r.Contains(e.mousePosition))
+                {
+                    PersonalPrefs.SetFavorite(guid, false);
+                    e.Use();
+                }
+                else if (GUI.Button(r, content, EditorStyles.miniButton))
+                {
+                    Close();
+                    FavoritesBar.Go(browser, path);
+                    GUIUtility.ExitGUI();
+                }
+            }
+            EditorGUILayout.EndScrollView();
+            EditorGUILayout.LabelField("클릭: 이동 · 우클릭: 해제", EditorStyles.centeredGreyMiniLabel);
         }
     }
 }
