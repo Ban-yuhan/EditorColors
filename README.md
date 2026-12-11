@@ -27,7 +27,7 @@ Project · Hierarchy 창을 꾸미고 씬 이동을 빠르게 하는 에디터 �
 Unity 6000.3 이상. Package Manager → `+` → *Add package from git URL*:
 
 ```
-https://github.com/Ban-yuhan/EditorColors.git#1.0.0
+https://github.com/Ban-yuhan/EditorColors.git#1.1.0
 ```
 
 ## 라이선스
